@@ -35,6 +35,7 @@ fun PlayerScreen(onClose: () -> Unit) {
     val loop by PlayerHolder.loopMode.collectAsState()
     val err by PlayerHolder.error.collectAsState()
     val s = queue.getOrNull(cur)
+    var dlState by remember { mutableStateOf("") }
     val lineIdx = remember(lyrics, pos) { LyricUtil.index(lyrics, pos) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -69,6 +70,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                 ProgressBar(pos, dur, { PlayerHolder.seek(it) }, Modifier.weight(1f))
                 Text(fmtTime(dur), color = C.sub, fontSize = 11.sp)
             }
+            if (dlState.isNotEmpty()) Text(dlState, color = C.cyan, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), textAlign = TextAlign.Center)
             Row(Modifier.fillMaxWidth().padding(bottom = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(when (loop) { 0 -> "列表"; 1 -> "单曲"; else -> "随机" }, color = C.sub, fontSize = 12.sp,
                     modifier = Modifier.clip(CircleShape).glass().clickable { PlayerHolder.cycleLoop() }.padding(10.dp))
@@ -81,6 +83,21 @@ fun PlayerScreen(onClose: () -> Unit) {
                 Spacer(Modifier.width(24.dp))
                 Text("下一首", color = C.text, fontSize = 14.sp, modifier = Modifier.clickable { PlayerHolder.next() })
                 Spacer(Modifier.weight(1f))
+                Text("下载", color = C.cyan, fontSize = 12.sp,
+                    modifier = Modifier.clip(CircleShape).background(C.cyan.copy(alpha = .12f)).clickable {
+                        if (s == null) return@clickable
+                        val song = s
+                        if (dlState.startsWith("下载中")) return@clickable
+                        dlState = "下载中 0%"
+                        scope.launch {
+                            val r = runCatching {
+                                val url = Kuwo.playUrl(song.id, 128)
+                                Downloader.download(url, "${song.artist} - ${song.name}") { p -> dlState = "下载中 $p%" }
+                            }
+                            dlState = r.fold({ "已保存到 $it" }, { "下载失败: ${it.message}" })
+                        }
+                    }.padding(10.dp))
+                Spacer(Modifier.width(10.dp))
                 Text(if (s != null && Store.isFav(s)) "已喜欢" else "喜欢", color = C.pink, fontSize = 12.sp,
                     modifier = Modifier.clip(CircleShape).background(C.pink.copy(alpha = .12f)).clickable { s?.let { Store.toggleFav(it) } }.padding(10.dp))
             }
