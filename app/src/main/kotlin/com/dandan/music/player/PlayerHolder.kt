@@ -83,6 +83,12 @@ object PlayerHolder {
                 val url = withContext(Dispatchers.IO) { KuwoApi.playUrl(s.id, Store.quality.value) }
                 val info = withContext(Dispatchers.IO) { runCatching { KuwoApi.songInfo(s.id) }.getOrDefault(SongInfo("", "", "", emptyList())) }
                 lyrics.value = info.lyrics
+                // 封面与歌名回填：搜索接口漏封面时，用详情接口的高清图补上
+                if (info.pic.isNotEmpty() && s.pic.isEmpty()) {
+                    val q = queue.value.toMutableList()
+                    q[index.value] = s.copy(pic = info.pic, name = if (s.name.isEmpty()) info.name else s.name)
+                    queue.value = q
+                }
                 Store.addHistory(s)
                 player.setMediaItem(MediaItem.fromUri(url))
                 player.prepare()

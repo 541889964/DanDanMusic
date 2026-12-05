@@ -38,14 +38,19 @@ fun SongRow(s: Song, i: Int, list: List<Song>) {
     val queue by PlayerHolder.queue.collectAsState()
     val isCur = queue.getOrNull(cur)?.id == s.id
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .then(if (isCur) Modifier.glass(C.cardHi, RoundedCornerShape(18.dp)) else Modifier)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+            .glass(if (isCur) C.cardHi else C.card.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
             .clickable { PlayerHolder.play(list, i) }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(accent()), contentAlignment = Alignment.Center) {
-            if (isCur) Equalizer() else Text((i + 1).toString(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        // 有封面显示封面，没有则渐变占位
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(accent()), contentAlignment = Alignment.Center) {
+            if (s.pic.isNotEmpty()) {
+                coil.compose.AsyncImage(model = s.pic, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+                if (isCur) Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) { Equalizer() }
+            } else if (isCur) Equalizer()
+            else Text((i + 1).toString(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -201,7 +206,7 @@ fun SettingsScreen() {
             Text("设置", color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
         }
         item {
-            Surface(color = C.card, shape = RoundedCornerShape(16.dp)) {
+            Box(Modifier.glass(C.card.copy(alpha = 0.78f), RoundedCornerShape(18.dp))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("壁纸设置", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
@@ -210,7 +215,7 @@ fun SettingsScreen() {
             }
         }
         item {
-            Surface(color = C.card, shape = RoundedCornerShape(16.dp)) {
+            Box(Modifier.glass(C.card.copy(alpha = 0.78f), RoundedCornerShape(18.dp))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("关于", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))

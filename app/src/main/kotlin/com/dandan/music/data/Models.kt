@@ -1,7 +1,7 @@
 package com.dandan.music.data
 
 data class Song(val id: String, val name: String, val artist: String, val album: String = "", val pic: String = "", val duration: Long = 0)
-data class LyricLine(val time: Long, val text: String)
+data class LyricLine(val time: Long, val text: String, val words: List<Long> = emptyList())
 data class SongInfo(val pic: String, val name: String, val artist: String, val lyrics: List<LyricLine>)
 
 object LyricUtil {

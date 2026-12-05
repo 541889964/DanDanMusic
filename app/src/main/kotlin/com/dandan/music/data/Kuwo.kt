@@ -155,8 +155,10 @@ object KuwoApi {
                 if (rid.isEmpty() || !rid.all { it.isDigit() }) rid = o.optString("DC_TARGETID", "")
                 if (rid.isEmpty() || !rid.all { it.isDigit() }) continue
                 if (rid.isEmpty()) continue
-                out.add(Song(rid, o.optString("SONGNAME", ""), o.optString("ARTIST", ""), o.optString("ALBUM", ""),
-                    duration = o.optString("DURATION", "0").toLongOrNull()?.times(1000) ?: 0L))
+                var pic = o.optString("web_albumpic_short", "")
+                if (pic.startsWith("//")) pic = "https:" + pic
+                out.add(Song(rid, o.optString("SONGNAME", ""), o.optString("ARTIST", ""), o.optString("ALBUM", ""), pic,
+                    o.optString("DURATION", "0").toLongOrNull()?.times(1000) ?: 0L))
             }
             out
         }.getOrDefault(emptyList())
@@ -166,16 +168,34 @@ object KuwoApi {
         Regex("""\\u([0-9a-fA-F]{4})""").replace(s) { String(Character.toChars(it.groupValues[1].toInt(16))) }
             .replace(Regex("""\s+"""), " ").trim()
 
+    private val tagRe = Regex("""\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?]""")
+
     fun parseLrc(text: String): List<LyricLine> {
         val out = ArrayList<LyricLine>()
         runCatching {
             val root = JSONObject(text)
-            root.optJSONObject("data")?.optJSONArray("lrclist")?.let { arr ->
+            val d = root.optJSONObject("data")
+            // 逐字歌词：新接口 lyricContent，每行带 times 数组
+            d?.optJSONArray("lyricContent")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    val s = o.optString("lineLyric")
+                    val txt = tagRe.replace(o.optString("lineLyric"), "").trim()
+                    if (txt.isEmpty()) continue
+                    val wt = ArrayList<Long>()
+                    o.optJSONArray("times")?.let { ts ->
+                        for (j in 0 until ts.length()) wt.add((ts.optDouble(j, -1.0) * 1000).toLong())
+                    }
+                    val times = wt.filter { it >= 0 }.sorted()
+                    out.add(LyricLine(if (times.isEmpty()) 0L else times.first(), txt, times))
+                }
+            }
+            // 回退普通歌词
+            if (out.isEmpty()) d?.optJSONArray("lrclist")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val txt = tagRe.replace(o.optString("lineLyric"), "").trim()
                     val t = (o.optDouble("time", 0.0) * 1000).toLong()
-                    if (s.isNotEmpty()) out.add(LyricLine(t, s))
+                    if (txt.isNotEmpty()) out.add(LyricLine(t, txt))
                 }
             }
         }

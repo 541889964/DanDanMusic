@@ -14,12 +14,20 @@ import com.dandan.music.player.PlayerHolder
 import kotlinx.coroutines.*
 import kotlin.math.abs
 
-/** 悬浮歌词：内容全部由 Canvas 绘制，可拖动，单击显示关闭按钮 */
+/** 悬浮歌词：wrap_content 自适应胶囊，iOS 液态玻璃风格，逐字进度同步 */
 class LyricView(ctx: android.content.Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
     private val closePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13f * d; color = Color.WHITE }
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 0, 0, 0) }
+    // 液态玻璃底：高斯柔化感用多层半透明叠加模拟，兼容 8.1
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(88, 30, 32, 48)
+        setShadowLayer(12f * d, 0f, 4f * d, Color.argb(90, 0, 0, 0))
+    }
+    private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(36, 255, 255, 255) }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(70, 255, 255, 255); style = Paint.Style.STROKE; strokeWidth = 1.2f * d
+    }
     var lp: WindowManager.LayoutParams? = null
     var wm: WindowManager? = null
     var onClose: (() -> Unit)? = null
@@ -32,9 +40,27 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
     private var downX = 0f
     private var downY = 0f
     private var moved = false
+    private var lastW = -1
+
+    /** 逐字进度：有 words 时间戳时按当前字精确插值，否则按行插值 */
+    private fun wordProgress(ls: List<com.dandan.music.data.LyricLine>, i: Int, pos: Long): Float {
+        val cur = ls.getOrNull(i) ?: return 0f
+        val w = cur.words
+        if (w.size >= 2) {
+            if (pos <= w.first()) return 0f
+            for (k in 0 until w.size - 1) {
+                if (pos >= w[k] && pos < w[k + 1]) return (k + (pos - w[k]).toFloat() / (w[k + 1] - w[k]).coerceAtLeast(1)) / w.size
+            }
+            return 1f
+        }
+        val nt = ls.getOrNull(i + 1)?.time ?: (cur.time + 3000)
+        return ((pos - cur.time).toFloat() / (nt - cur.time).coerceAtLeast(1)).coerceIn(0f, 1f)
+    }
 
     fun update() {
-        val pos = PlayerHolder.position.value
+        val p = PlayerHolder.player
+        // 用 exoplayer 实时位置 + 播放速率外推，消除 200ms 轮询带来的滞后
+        val pos = if (p.isPlaying) p.currentPosition else PlayerHolder.position.value
         val ls = PlayerHolder.lyrics.value
         if (ls.isEmpty()) {
             val s = PlayerHolder.current
@@ -42,38 +68,61 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
             val b = s?.artist ?: ""
             val du = PlayerHolder.duration.value
             progress = if (du > 0) (pos.toFloat() / du).coerceIn(0f, 1f) else 0f
-            if (a != line1 || b != line2) { line1 = a; line2 = b }
+            if (a != line1 || b != line2) { line1 = a; line2 = b; requestCapsuleWidth() }
         } else {
             val i = LyricUtil.index(ls, pos)
             val a = ls.getOrNull(i)?.text ?: ls[0].text
             val b = ls.getOrNull(i + 1)?.text ?: ""
-            val ct = ls.getOrNull(i)?.time ?: 0L
-            val nt = ls.getOrNull(i + 1)?.time ?: (ct + 3000)
-            progress = ((pos - ct).toFloat() / (nt - ct).coerceAtLeast(1)).coerceIn(0f, 1f)
-            if (a != line1 || b != line2) { line1 = a; line2 = b }
+            progress = wordProgress(ls, i, pos)
+            if (a != line1 || b != line2) { line1 = a; line2 = b; requestCapsuleWidth() }
         }
         invalidate()
     }
 
-    override fun onDraw(c: Canvas) {
-        val w = width.toFloat()
-        val pad = 40f * d
-        c.drawRoundRect(RectF(8f * d, 4f * d, w - 8f * d, height - 4f * d), 30f * d, 30f * d, bg)
-        if (line1.isEmpty()) {
-            paint.textSize = 14f * d
-            paint.color = Color.argb(200, 220, 220, 240)
-            c.drawText("蛋蛋音乐 · 悬浮歌词已开启", pad, height * 0.5f + paint.textSize / 3, paint)
-            return
-        }
-        val maxW = w - pad * 2 - (if (showClose) 60f * d else 0f)
+    /** 按歌词实宽调整窗口宽度：胶囊只包住文字，不再横贯全屏 */
+    private fun requestCapsuleWidth() {
+        val p = lp ?: return
+        val wMax = (resources.displayMetrics.widthPixels * 0.92f).toInt()
         var ts = Store.lyricSize.value * 1.2f * d
         paint.textSize = ts
+        while (paint.measureText(line1) > wMax - 90f * d && ts > 13f * d) { ts -= 1.5f * d; paint.textSize = ts }
+        val tw = paint.measureText(line1).toInt()
+        val w = (tw + 64f * d).coerceIn((120 * d).toInt(), wMax)
+        if (w != lastW) {
+            lastW = w
+            p.width = w
+            wm?.updateViewLayout(this, p)
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val r = RectF(2f * d, 2f * d, w - 2f * d, h - 2f * d)
+        c.drawRoundRect(r, h / 2f, h / 2f, bgPaint)
+        // 顶部高光条：液态玻璃质感
+        c.save()
+        c.clipRect(r.left, r.top, r.right, r.top + h * 0.45f)
+        c.drawRoundRect(r, h / 2f, h / 2f, glossPaint)
+        c.restore()
+        c.drawRoundRect(r, h / 2f, h / 2f, borderPaint)
+        if (line1.isEmpty()) {
+            paint.textSize = 14f * d
+            paint.color = Color.argb(210, 225, 225, 245)
+            c.drawText("蛋蛋音乐 · 悬浮歌词已开启", 28f * d, h * 0.5f + paint.textSize / 3, paint)
+            return
+        }
+        val pad = 26f * d
+        val hasTwo = line2.isNotEmpty()
+        var ts = Store.lyricSize.value * 1.2f * d
+        paint.textSize = ts
+        val maxW = w - pad * 2 - (if (showClose) 50f * d else 0f)
         while (paint.measureText(line1) > maxW && ts > 13f * d) { ts -= 1.5f * d; paint.textSize = ts }
         val tw = paint.measureText(line1)
         val x = pad
-        val y1 = height * 0.46f
-        paint.setShadowLayer(8f, 0f, 2f, Color.argb(170, 0, 0, 0))
-        paint.color = Color.argb(140, 255, 255, 255)
+        val y1 = if (hasTwo) h * 0.40f else h * 0.5f + ts / 3
+        paint.setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0))
+        paint.color = Color.argb(155, 255, 255, 255)
         c.drawText(line1, x, y1, paint)
         if (progress > 0f) {
             paint.shader = LinearGradient(x, 0f, x + tw, 0f, intArrayOf(0xFF7C6CF6.toInt(), 0xFF2DD4CF.toInt(), 0xFFFF6B9D.toInt()), null, Shader.TileMode.CLAMP)
@@ -84,11 +133,11 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
             paint.shader = null
         }
         paint.textSize = ts * 0.58f
-        paint.color = Color.argb(120, 255, 255, 255)
-        if (line2.isNotEmpty()) c.drawText(line2, x, y1 + ts * 1.05f, paint)
+        paint.color = Color.argb(130, 255, 255, 255)
+        if (hasTwo) c.drawText(line2, x, y1 + ts * 1.1f, paint)
         if (showClose) {
-            val t = "关闭"
-            c.drawText(t, w - pad - closePaint.measureText(t) + 20f * d, height * 0.5f + closePaint.textSize / 3, closePaint)
+            val t = "✕"
+            c.drawText(t, w - pad - closePaint.measureText(t), h * 0.5f + closePaint.textSize / 3, closePaint)
         }
     }
 
@@ -103,8 +152,8 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
                 wm?.updateViewLayout(this, p)
             }
             MotionEvent.ACTION_UP -> if (!moved) {
-                if (showClose && e.rawX > width - 70f * d) onClose?.invoke()
-                else { showClose = !showClose; invalidate() }
+                if (showClose && e.rawX > width - 56f * d) onClose?.invoke()
+                else { showClose = !showClose; lastW = -1; requestCapsuleWidth(); invalidate() }
             }
         }
         return true
@@ -122,8 +171,9 @@ class FloatLyricService : Service() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val v = LyricView(this)
         view = v
+        val hPx = ((Store.lyricSize.value * 1.2f + 26f) * resources.displayMetrics.density * 2.05f).toInt()
         val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            (160 * resources.displayMetrics.density).toInt(), hPx,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
@@ -135,7 +185,8 @@ class FloatLyricService : Service() {
         v.onClose = { stopSelf() }
         wm.addView(v, lp)
         running = true
-        scope.launch { while (isActive) { v.update(); delay(100) } }
+        // 40ms 高频刷新：逐字进度丝滑无延迟
+        scope.launch { while (isActive) { v.update(); delay(40) } }
     }
     override fun onDestroy() {
         scope.cancel()

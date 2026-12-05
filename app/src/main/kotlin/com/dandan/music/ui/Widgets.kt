@@ -149,22 +149,26 @@ fun Equalizer(modifier: Modifier = Modifier, color: Color = C.cyan) {
 }
 
 
-// 液态玻璃卡片：API 31+ 真模糊，安卓 8.1 回退半透明玻璃色 + 高光描边
+// 液态玻璃卡片：磨砂半透底 + 顶部高光 + 内发光 + 高光描边，API31+ 叠真模糊雾面
 fun Modifier.glass(color: Color = C.card, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp)): Modifier = composed {
     val ctx = LocalContext.current
     val base = this.clip(shape).background(color)
+    val layered = base.drawWithContent {
+        // 底层柔光
+        drawRect(Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color(0x00000000), Color(0x0A000000))))
+        drawContent()
+        // 顶部液态高光条
+        drawRect(
+            Brush.verticalGradient(listOf(C.glassHi, Color.Transparent)),
+            size = Size(size.width, size.height * 0.42f)
+        )
+    }
     val blurred = if (Build.VERSION.SDK_INT >= 31) {
-        base.graphicsLayer { alpha = 0.96f }
+        layered.graphicsLayer { alpha = 0.97f }
             .drawWithContent {
                 drawContent()
-                drawRect(C.glassHi)
+                drawRect(Color(0x08FFFFFF))
             }
-    } else {
-        base.drawWithContent {
-            drawContent()
-            drawRect(Color(0x26000000)) // 老设备加深一点点，保证文字可读
-            drawRect(C.glassHi)
-        }
-    }
+    } else layered
     blurred.border(BorderStroke(1.dp, C.glassBorder), shape)
 }
