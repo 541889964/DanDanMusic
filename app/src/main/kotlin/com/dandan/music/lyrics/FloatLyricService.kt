@@ -87,7 +87,7 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
         paint.textSize = ts
         while (paint.measureText(line1) > wMax - 90f * d && ts > 13f * d) { ts -= 1.5f * d; paint.textSize = ts }
         val tw = paint.measureText(line1).toInt()
-        val w = (tw + 64f * d).coerceIn((120 * d).toInt(), wMax)
+        val w = (tw + 64f * d).coerceIn(120f * d, wMax.toFloat()).toInt()
         if (w != lastW) {
             lastW = w
             p.width = w
