@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dandan.music.data.KuwoApi
 import com.dandan.music.data.*
 import com.dandan.music.player.PlayerHolder
 import kotlinx.coroutines.launch
@@ -91,7 +92,7 @@ fun PlayerScreen(onClose: () -> Unit) {
                         dlState = "下载中 0%"
                         scope.launch {
                             val r = runCatching {
-                                val url = Kuwo.playUrl(song.id, 128)
+                                val url = KuwoApi.playUrl(song.id, 128)
                                 Downloader.download(url, "${song.artist} - ${song.name}") { p -> dlState = "下载中 $p%" }
                             }
                             dlState = r.fold({ "已保存到 $it" }, { "下载失败: ${it.message}" })

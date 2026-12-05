@@ -12,7 +12,7 @@
         android:label="@string/app_name"
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.App"
-        android:name=".App">
+        android:name=".AppLoader">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

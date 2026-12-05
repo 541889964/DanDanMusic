@@ -4,7 +4,7 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 
-class App : Application(), ImageLoaderFactory {
+class AppLoader : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         com.dandan.music.data.Downloader.ctx = this
