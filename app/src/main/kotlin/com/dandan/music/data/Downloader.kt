@@ -25,7 +25,7 @@ object Downloader {
     }
 
     /** 返回保存后的文件路径，onProgress 回调 0-100 */
-    fun download(url: String, name: String, onProgress: (Int) -> Unit = {}): String = withContext(Dispatchers.IO) {
+    suspend fun download(url: String, name: String, onProgress: (Int) -> Unit = {}): String = withContext(Dispatchers.IO) {
         val con = URL(url).openConnection() as HttpURLConnection
         con.connectTimeout = 30000
         con.readTimeout = 30000

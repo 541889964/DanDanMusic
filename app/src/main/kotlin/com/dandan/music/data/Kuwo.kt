@@ -137,17 +137,18 @@ object KuwoApi {
         val url = "https://search.kuwo.cn/r.s?all=" + enc(q) +
             "&ft=music&client=kt&mobi=1&vipver=1&pn=" + (page * 30) + "&rn=30&rformat=json&encoding=utf8"
         val txt = get(url)
-        return objRe.findAll(txt).mapNotNull { m ->
-            val map = HashMap<String, String>()
-            kvRe.findAll(m.value).forEach {
-                val v = it.groupValues[2].ifEmpty { it.groupValues[3].replace("\\\"", "\"").replace("\\\\", "\\") }.ifEmpty { it.groupValues[4] }
-                map[it.groupValues[1]] = v
+        return runCatching {
+            val arr = JSONObject(txt).optJSONArray("abslist") ?: return emptyList()
+            val out = ArrayList<Song>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val rid = (o.optString("MUSICRID", "") + o.optString("DC_TARGETID", "")).replace("MUSIC_", "")
+                if (rid.isEmpty()) continue
+                out.add(Song(rid, o.optString("NAME", ""), o.optString("ARTIST", ""), o.optString("ALBUM", ""),
+                    duration = o.optString("DURATION", "0").toLongOrNull()?.times(1000) ?: 0L))
             }
-            val rid = (map["MUSICRID"] ?: map["DC_TARGETID"] ?: "").replace("MUSIC_", "")
-            if (rid.isEmpty()) return@mapNotNull null
-            Song(rid, clean(map["NAME"] ?: map["SONGNAME"] ?: ""), clean(map["ARTIST"] ?: ""), clean(map["ALBUM"] ?: ""),
-                duration = ((map["DURATION"] ?: "0").toLongOrNull() ?: 0L) * 1000)
-        }.toList()
+            out
+        }.getOrDefault(emptyList())
     }
 
     private fun clean(s: String): String =
