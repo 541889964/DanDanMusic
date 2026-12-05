@@ -140,7 +140,7 @@ object KuwoApi {
         return objRe.findAll(txt).mapNotNull { m ->
             val map = HashMap<String, String>()
             kvRe.findAll(m.value).forEach {
-                val v = it.groupValues[2]
+                val v = it.groupValues[2].ifEmpty { it.groupValues[4].replace("\\\"", "\"").replace("\\\\", "\\") }
                 map[it.groupValues[1]] = if (v.isNotEmpty()) v else it.groupValues[3]
             }
             val rid = (map["MUSICRID"] ?: map["DC_TARGETID"] ?: "").replace("MUSIC_", "")
