@@ -20,7 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
-import com.dandan.music.data.C
+import com.dandan.music.ui.C
 
 object Wallpaper {
     private var ctx: Context? = null

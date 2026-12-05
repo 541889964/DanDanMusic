@@ -77,7 +77,7 @@ fun SettingsScreen() {
         Spacer(Modifier.height(24.dp))
         Text("悬浮歌词字号: $size", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Slider(value = size.toFloat(), onValueChange = { Store.setLyricSize(it.toInt()) }, valueRange = 22f..48f,
-            activeTrackColor = C.primary, inactiveTrackColor = C.line, thumbColor = C.cyan)
+            colors = SliderDefaults.colors(activeTrackColor = C.primary, inactiveTrackColor = C.line, thumbColor = C.cyan))
         Spacer(Modifier.height(8.dp))
         Text("音质偏好: ${if (q >= 320) "高品" else "标准"}($q k)", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.padding(top = 8.dp)) {
