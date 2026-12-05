@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dandan.music.data.KuwoApi
+import com.dandan.music.data.Downloader
 import com.dandan.music.data.ParsedShare
 import com.dandan.music.data.Store
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,10 @@ fun VideoScreen(initial: String? = null, onPlay: (String) -> Unit) {
 
 @Composable
 private fun ShareCard(r: ParsedShare, onPlay: (String) -> Unit) {
+    var downloading by remember { mutableStateOf(false) }
+    var dlMsg by remember { mutableStateOf("") }
+    var dlP by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.card).padding(14.dp)) {
         if (r.cover.isNotEmpty()) AsyncImage(model = r.cover, contentDescription = null, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
         Spacer(Modifier.height(12.dp))
@@ -94,6 +99,30 @@ private fun ShareCard(r: ParsedShare, onPlay: (String) -> Unit) {
         Text(r.title.ifEmpty { "未命名作品" }, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         if (r.video.isNotEmpty()) GradientButton("播放视频", onClick = { onPlay(r.video) })
+        if (r.video.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            GradientButton(if (downloading) "下载中 $dlP%" else "下载视频") {
+                downloading = true; dlMsg = ""; dlP = 0
+                scope.launch {
+                    val r2 = runCatching { Downloader.download(r.video, r.title.ifEmpty { "video" }) { p -> dlP = p } }
+                    downloading = false
+                    dlMsg = r2.fold({ "已保存到 Download/DanDanMusic" }, { "下载失败: ${it.message}" })
+                }
+            }
+        }
+        if (r.images.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            GradientButton("保存图集") {
+                downloading = true; dlMsg = ""
+                scope.launch {
+                    var ok = 0
+                    r.images.forEachIndexed { i, u -> runCatching { Downloader.download(u, r.title.ifEmpty { "image" } + "_$i") }.onSuccess { ok++ } }
+                    downloading = false
+                    dlMsg = "图集已保存 $ok/${r.images.size} 张"
+                }
+            }
+        }
+        if (dlMsg.isNotEmpty()) Text(dlMsg, color = C.cyan, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         if (r.images.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Text("图集 ${r.images.size} 张", color = C.sub, fontSize = 13.sp)
