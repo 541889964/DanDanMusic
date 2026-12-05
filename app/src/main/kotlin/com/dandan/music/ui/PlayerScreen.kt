@@ -43,7 +43,7 @@ fun PlayerScreen(onClose: () -> Unit) {
     LaunchedEffect(lineIdx) {
         if (lineIdx >= 0) listState.animateScrollToItem((lineIdx - 2).coerceAtLeast(0))
     }
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("收起", color = C.sub, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClose))

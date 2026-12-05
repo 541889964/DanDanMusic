@@ -79,7 +79,7 @@ fun App() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(C.bg)) {
+    Box(Modifier.fillMaxSize()) {
         pendingParse?.let { clip ->
             AlertDialog(onDismissRequest = { pendingParse = null },
                 containerColor = C.card,

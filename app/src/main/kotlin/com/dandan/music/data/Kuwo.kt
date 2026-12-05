@@ -142,6 +142,21 @@ object KuwoApi {
     private val kvRe = Regex("""(\w+):\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|(\d+))""")
     private val lrcRe = Regex("""\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\](.*)""")
 
+    /** 封面取值：hts_MVPIC(完整地址) > MVPIC(补域名) > 旧 album 字段(图床多已失效) */
+    fun coverOf(o: JSONObject): String {
+        o.optString("hts_MVPIC", "").takeIf { it.startsWith("http") }?.let { return it }
+        val mv = o.optString("MVPIC", "").trim()
+        if (mv.startsWith("http")) return mv
+        if (mv.isNotEmpty()) return "https://img3.kuwo.cn/wmvpic/" + mv.removePrefix("/")
+        val alb = o.optString("web_albumpic_short", "").trim()
+        return when {
+            alb.startsWith("http") -> alb
+            alb.startsWith("//") -> "https:" + alb
+            alb.isNotEmpty() -> "https://img1.kuwo.cn/star/starheads/" + alb.removePrefix("/")
+            else -> ""
+        }
+    }
+
     fun search(q: String, page: Int = 0): List<Song> {
         val url = "http://search.kuwo.cn/r.s?all=" + enc(q) +
             "&ft=music&client=kt&mobi=1&vipver=1&pn=" + (page * 30) + "&rn=30&rformat=json&encoding=utf8"
@@ -155,8 +170,7 @@ object KuwoApi {
                 if (rid.isEmpty() || !rid.all { it.isDigit() }) rid = o.optString("DC_TARGETID", "")
                 if (rid.isEmpty() || !rid.all { it.isDigit() }) continue
                 if (rid.isEmpty()) continue
-                var pic = o.optString("web_albumpic_short", "")
-                if (pic.startsWith("//")) pic = "https:" + pic
+                val pic = coverOf(o)
                 out.add(Song(rid, o.optString("SONGNAME", ""), o.optString("ARTIST", ""), o.optString("ALBUM", ""), pic,
                     o.optString("DURATION", "0").toLongOrNull()?.times(1000) ?: 0L))
             }
@@ -218,18 +232,35 @@ object KuwoApi {
     fun parseShare(text: String): ParsedShare {
         val m = urlRe.find(text) ?: throw IllegalStateException("没有在输入里找到链接，请粘贴抖音的完整分享文案")
         val link = m.value.dropLastWhile { it in "),.;，。" }
-        val root = JSONObject(get("https://api.sco1.cn/Interface/ParseAll/?url=" + enc(link), MUA))
-        if (!root.optBoolean("success")) throw IllegalStateException(root.optString("message", "上游解析失败"))
-        val d = root.optJSONObject("data") ?: throw IllegalStateException("解析结果为空")
-        val plat = d.optString("platform")
-        val imgs = ArrayList<String>()
-        d.optJSONArray("images")?.let { a -> for (i in 0 until a.length()) imgs.add(a.getString(i)) }
-        return ParsedShare(
-            type = d.optString("type") + (if (plat.isNotEmpty()) " · $plat" else ""),
-            title = d.optString("title"),
-            cover = d.optString("cover"),
-            video = d.optString("video"),
-            images = imgs
-        )
+        val errs = ArrayList<String>()
+        // 一级：sco1 聚合解析
+        runCatching {
+            val root = JSONObject(get("https://api.sco1.cn/Interface/ParseAll/?url=" + enc(link), MUA))
+            if (!root.optBoolean("success")) throw IllegalStateException(root.optString("message", "上游解析失败"))
+            val d = root.optJSONObject("data") ?: throw IllegalStateException("解析结果为空")
+            val r = ParsedShare(
+                type = d.optString("type") + (if (d.optString("platform").isNotEmpty()) " · " + d.optString("platform") else ""),
+                title = d.optString("title"), cover = d.optString("cover"),
+                video = d.optString("video"),
+                images = d.optJSONArray("images")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+            )
+            if (r.video.isNotEmpty() || r.images.isNotEmpty()) return r
+            errs.add("sco1: 结果缺 video/images")
+        }.onFailure { errs.add("sco1: ${it.message}") }
+        // 二级：直接抓分享页，正则提 playAddr / 图集 URL
+        runCatching {
+            val html = get(link, MUA)
+            val vRe = Regex(""""playAddr"?\s*[:=]\s*\[?\s*\{[^}]*?"src"?\s*[:=]\s*"(https?://[^"]+)"""")
+            val vm = vRe.find(html)
+            val imgs = Regex(""(https?://[^"\s]+(?:tos-cn[^"\s]*|\.jpe?g|\.png|\.webp))""", RegexOption.IGNORECASE)
+                .findAll(html).map { it.groupValues[1] }.filter { "playAddr" !in it }.distinct().take(9).toList()
+            if (vm != null || imgs.isNotEmpty()) {
+                // 三级跳转地址顺手刷新 cover
+                return ParsedShare(type = "视频 · 抖音", title = Regex("""<title>([^<]*)""").find(html)?.groupValues?.get(1) ?: "抖音分享",
+                    cover = imgs.firstOrNull() ?: "", video = vm?.groupValues?.get(1) ?: "", images = if (vm == null) imgs else emptyList())
+            }
+            errs.add("share-page: 未提取到播放地址")
+        }.onFailure { errs.add("share-page: ${it.message}") }
+        throw IllegalStateException("解析失败：" + errs.joinToString("；"))
     }
 }

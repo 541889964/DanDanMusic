@@ -41,23 +41,46 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
     private var downY = 0f
     private var moved = false
     private var lastW = -1
+    // 自定义配置（SharedPreferences: lyric_cfg），UI 改动时把 rev +1 即可实时生效
+    private val cfg by lazy { context.getSharedPreferences("lyric_cfg", android.content.Context.MODE_PRIVATE) }
+    private var cfgRev = -1
+    private var c1 = 0xFF7C6CF6.toInt(); private var c2 = 0xFF2DD4CF.toInt(); private var c3 = 0xFFFF6B9D.toInt()
+    private var txtColor = Color.argb(155, 255, 255, 255)
+    private var cfgW = 0
+    private var closeAt = 0L
+    private fun applyCfg() {
+        cfgRev = cfg.getInt("rev", 0)
+        c1 = cfg.getInt("c1", c1); c2 = cfg.getInt("c2", c2); c3 = cfg.getInt("c3", c3)
+        txtColor = cfg.getInt("txt", txtColor)
+        cfgW = cfg.getInt("width", 0)
+        bgPaint.color = Color.argb(cfg.getInt("bgAlpha", 88).coerceIn(0, 255), 30, 32, 48)
+        lastW = -1
+        requestCapsuleWidth()
+    }
 
     /** 逐字进度：有 words 时间戳时按当前字精确插值，否则按行插值 */
     private fun wordProgress(ls: List<com.dandan.music.data.LyricLine>, i: Int, pos: Long): Float {
         val cur = ls.getOrNull(i) ?: return 0f
         val w = cur.words
+        val nt = ls.getOrNull(i + 1)?.time ?: (cur.time + 6000)
         if (w.size >= 2) {
             if (pos <= w.first()) return 0f
-            for (k in 0 until w.size - 1) {
-                if (pos >= w[k] && pos < w[k + 1]) return (k + (pos - w[k]).toFloat() / (w[k + 1] - w[k]).coerceAtLeast(1)) / w.size
+            if (pos >= nt) return 1f
+            val last = w.size - 1
+            for (k in 0..last) {
+                // 最后一个字一直延伸到下一行开头：拖音/长音时进度慢慢走，而不是瞬间填满
+                val end = if (k < last) w[k + 1] else nt
+                if (pos >= w[k] && pos < end) return (k + (pos - w[k]).toFloat() / (end - w[k]).coerceAtLeast(1)) / w.size
             }
             return 1f
         }
-        val nt = ls.getOrNull(i + 1)?.time ?: (cur.time + 3000)
         return ((pos - cur.time).toFloat() / (nt - cur.time).coerceAtLeast(1)).coerceIn(0f, 1f)
     }
 
     fun update() {
+        if (cfg.getInt("rev", 0) != cfgRev) applyCfg()
+        // ✕ 4 秒内没点就自动收起，避免误触退出
+        if (showClose && System.currentTimeMillis() - closeAt > 4000) { showClose = false; lastW = -1; requestCapsuleWidth() }
         val p = PlayerHolder.player
         // 用 exoplayer 实时位置 + 播放速率外推，消除 200ms 轮询带来的滞后
         val pos = if (p.isPlaying) p.currentPosition else PlayerHolder.position.value
@@ -87,7 +110,9 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
         paint.textSize = ts
         while (paint.measureText(line1) > wMax - 90f * d && ts > 13f * d) { ts -= 1.5f * d; paint.textSize = ts }
         val tw = paint.measureText(line1).toInt()
-        val w = (tw + 64f * d).coerceIn(120f * d, wMax.toFloat()).toInt()
+        var w = (tw + 64f * d).coerceIn(120f * d, wMax.toFloat()).toInt()
+        // 手动宽度模式（>0 生效）：胶囊不再随文字伸缩，由用户自己定长短
+        if (cfgW > 0) w = (cfgW * d).toInt().coerceIn((120f * d).toInt(), wMax)
         if (w != lastW) {
             lastW = w
             p.width = w
@@ -122,10 +147,10 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
         val x = pad
         val y1 = if (hasTwo) h * 0.40f else h * 0.5f + ts / 3
         paint.setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0))
-        paint.color = Color.argb(155, 255, 255, 255)
+        paint.color = txtColor
         c.drawText(line1, x, y1, paint)
         if (progress > 0f) {
-            paint.shader = LinearGradient(x, 0f, x + tw, 0f, intArrayOf(0xFF7C6CF6.toInt(), 0xFF2DD4CF.toInt(), 0xFFFF6B9D.toInt()), null, Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(x, 0f, x + tw, 0f, intArrayOf(c1, c2, c3), null, Shader.TileMode.CLAMP)
             c.save()
             c.clipRect(x, y1 - ts * 1.1f, x + tw * progress, y1 + ts * 0.5f)
             c.drawText(line1, x, y1, paint)
@@ -152,8 +177,10 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
                 wm?.updateViewLayout(this, p)
             }
             MotionEvent.ACTION_UP -> if (!moved) {
-                if (showClose && e.rawX > width - 56f * d) onClose?.invoke()
-                else { showClose = !showClose; lastW = -1; requestCapsuleWidth(); invalidate() }
+                val cx = width - 26f * d - closePaint.measureText("✕")
+                val hitClose = showClose && e.x >= cx - 14f * d && abs(e.y - height / 2f) < 24f * d
+                if (hitClose) onClose?.invoke()
+                else { showClose = !showClose; closeAt = System.currentTimeMillis(); lastW = -1; requestCapsuleWidth(); invalidate() }
             }
         }
         return true

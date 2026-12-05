@@ -217,6 +217,15 @@ fun SettingsScreen() {
         item {
             Box(Modifier.glass(C.card.copy(alpha = 0.78f), RoundedCornerShape(18.dp))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("悬浮歌词样式", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    FloatLyricStyle()
+                }
+            }
+        }
+        item {
+            Box(Modifier.glass(C.card.copy(alpha = 0.78f), RoundedCornerShape(18.dp))) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text("关于", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text("蛋蛋音乐 v1.0 · 纯代码绘制的极简播放器", color = C.sub, fontSize = 13.sp)

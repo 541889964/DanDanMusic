@@ -34,6 +34,13 @@ object Wallpaper {
         prefs.edit().putString((if (isLandscape) "h_" else "v_") + "type", type)
             .putString((if (isLandscape) "h_" else "v_") + "uri", uri).apply()
     }
+    // 遮罩浓度(%)：默认 35，可调 0~70，让壁纸真正透出来
+    fun dimOf(isLandscape: Boolean): Int = prefs.getString((if (isLandscape) "h_" else "v_") + "type", "")!!.let {
+        prefs.getInt((if (isLandscape) "h_" else "v_") + "dim", 35)
+    }
+    fun setDim(isLandscape: Boolean, v: Int) {
+        prefs.edit().putInt((if (isLandscape) "h_" else "v_") + "dim", v.coerceIn(0, 70)).apply(); bump()
+    }
     private val _rev = mutableStateOf(0)
     val rev: State<Int> = _rev
     fun bump() { _rev.value++ }
@@ -43,13 +50,14 @@ object Wallpaper {
 fun AppWallpaper(isLandscape: Boolean, content: @Composable () -> Unit) {
     Wallpaper.rev.value
     val (type, uri) = Wallpaper.get(isLandscape)
+    val dim = Wallpaper.dimOf(isLandscape) / 100f
     Box(Modifier.fillMaxSize()) {
         if (type == "image" && uri.isNotEmpty()) {
             AsyncImage(model = uri, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
         } else if (type == "video" && uri.isNotEmpty()) {
             Box(Modifier.fillMaxSize()) { VideoWallpaper(uri) }
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
         } else Box(Modifier.fillMaxSize().background(C.bg))
         content()
     }
@@ -83,6 +91,14 @@ fun WallpaperSettings(isLandscape: Boolean) {
         Text("${if (isLandscape) "横屏" else "竖屏"}壁纸", color = C.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         rev
         Text(if (type.isEmpty()) "当前：默认纯色" else "当前：${if (type == "image") "图片" else "动态视频"}", color = C.sub, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        val dm = Wallpaper.dimOf(isLandscape)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("遮罩浓度", color = C.sub, fontSize = 12.sp, modifier = Modifier.padding(end = 4.dp))
+            listOf(0, 20, 35, 55).forEach { v ->
+                Text(if (v == dm) "●$v%" else "$v%", color = if (v == dm) C.cyan else C.sub, fontSize = 12.sp,
+                    modifier = Modifier.padding(end = 4.dp).clickable { Wallpaper.setDim(isLandscape, v) }.padding(6.dp))
+            }
+        }
         Row {
             listOf("选图片" to { pickImg.launch("image/*") }, "选视频" to { pickVid.launch("video/*") },
                 "恢复默认" to { Wallpaper.set(isLandscape, "", ""); Wallpaper.bump() }).forEach { (label, act) ->
