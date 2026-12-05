@@ -60,12 +60,12 @@ fun GradientButton(text: String, modifier: Modifier = Modifier, onClick: () -> U
 
 /** 旋转唱片：黑胶纹理 + 中心封面，全部代码绘制 */
 @Composable
-fun Vinyl(cover: String?, playing: Boolean, size: Dp, modifier: Modifier = Modifier) {
+fun Vinyl(cover: String?, playing: Boolean, diameter: Dp, modifier: Modifier = Modifier) {
     val trans = rememberInfiniteTransition(label = "vinyl")
     val rot by trans.animateFloat(0f, 360f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "r")
     val angle = if (playing) rot else 0f
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
+    Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(diameter)) {
             val r = size.minDimension / 2
             drawCircle(Color(0xFF12121C), r)
             for (i in 1..5) drawCircle(Color(0xFF1E1E2C), r * (0.60f + i * 0.075f), style = Stroke(1.5f))
@@ -80,7 +80,7 @@ fun Vinyl(cover: String?, playing: Boolean, size: Dp, modifier: Modifier = Modif
             )
         }
         Box(
-            Modifier.size(size * 0.60f).clip(CircleShape).background(Brush.sweepGradient(listOf(C.primary, C.pink, C.cyan, C.primary))),
+            Modifier.size(diameter * 0.60f).clip(CircleShape).background(Brush.sweepGradient(listOf(C.primary, C.pink, C.cyan, C.primary))),
             contentAlignment = Alignment.Center
         ) {
             if (!cover.isNullOrBlank()) {
@@ -91,8 +91,8 @@ fun Vinyl(cover: String?, playing: Boolean, size: Dp, modifier: Modifier = Modif
                 }
             }
         }
-        Canvas(Modifier.size(size * 0.10f)) { drawCircle(Color(0xFF0B0B14)) }
-        Canvas(Modifier.size(size * 0.035f)) { drawCircle(Color(0xFF3A3A52)) }
+        Canvas(Modifier.size(diameter * 0.10f)) { drawCircle(Color(0xFF0B0B14)) }
+        Canvas(Modifier.size(diameter * 0.035f)) { drawCircle(Color(0xFF3A3A52)) }
     }
 }
 
