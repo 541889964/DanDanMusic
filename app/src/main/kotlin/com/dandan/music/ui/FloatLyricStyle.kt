@@ -29,6 +29,8 @@ fun FloatLyricStyle() {
     var c2 by remember { mutableStateOf(cfg.getInt("c2", 0xFF2DD4CF.toInt())) }
     var c3 by remember { mutableStateOf(cfg.getInt("c3", 0xFFFF6B9D.toInt())) }
     var showAdv by remember { mutableStateOf(false) }
+    var rows by remember { mutableStateOf(cfg.getInt("rows", 2)) }
+    var subScale by remember { mutableStateOf(cfg.getFloat("sub_scale", 0.58f)) }
     fun bump() { cfg.edit().putInt("rev", cfg.getInt("rev", 0) + 1).apply() }
     val palette = listOf(0xFF7C6CF6.toInt(), 0xFF2DD4CF.toInt(), 0xFFFF6B9D.toInt(), 0xFFFFB74D.toInt(), 0xFF4DABF7.toInt(), 0xFFFFFFFF.toInt())
 
@@ -45,6 +47,19 @@ fun FloatLyricStyle() {
                     modifier = Modifier.glass().clickable { width = v; cfg.edit().putInt("width", v).apply(); bump() }.padding(horizontal = 10.dp, vertical = 6.dp))
             }
         }
+        Spacer(Modifier.height(6.dp))
+        // 行数
+        Text("显示行数：${rows} 条", color = C.text, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(2, 3, 4).forEach { v ->
+                val on = rows == v
+                Text("${v} 条", color = if (on) C.cyan else C.sub, fontSize = 12.sp,
+                    modifier = Modifier.glass().clickable { rows = v; cfg.edit().putInt("rows", v).apply(); bump() }.padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+        }
+        // 副行字号
+        Text("副行字号：${(subScale * 100).toInt()}%", color = C.text, fontSize = 13.sp)
+        androidx.compose.material3.Slider(value = subScale, onValueChange = { subScale = it; cfg.edit().putFloat("sub_scale", it).apply(); bump() }, valueRange = 0.35f..1f)
         Spacer(Modifier.height(6.dp))
         // 渐变色
         Text("渐变色（点色块换色）", color = C.text, fontSize = 13.sp)

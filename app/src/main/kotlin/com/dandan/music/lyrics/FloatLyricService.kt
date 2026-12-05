@@ -31,8 +31,10 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
     var lp: WindowManager.LayoutParams? = null
     var wm: WindowManager? = null
     var onClose: (() -> Unit)? = null
-    private var line1 = ""
-    private var line2 = ""
+    private var rows: List<String> = listOf("")
+    private var cfgRows = 2
+    private var cfgSubScale = 0.58f
+    private var lastH = -1
     private var progress = 0f
     private var showClose = false
     private var offX = 0f
@@ -53,6 +55,8 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
         c1 = cfg.getInt("c1", c1); c2 = cfg.getInt("c2", c2); c3 = cfg.getInt("c3", c3)
         txtColor = cfg.getInt("txt", txtColor)
         cfgW = cfg.getInt("width", 0)
+        cfgRows = cfg.getInt("rows", 2).coerceIn(2, 4)
+        cfgSubScale = cfg.getFloat("sub_scale", 0.58f).coerceIn(0.3f, 1f)
         bgPaint.color = Color.argb(cfg.getInt("bgAlpha", 88).coerceIn(0, 255), 30, 32, 48)
         lastW = -1
         requestCapsuleWidth()
@@ -87,35 +91,42 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
         val ls = PlayerHolder.lyrics.value
         if (ls.isEmpty()) {
             val s = PlayerHolder.current
-            val a = s?.name ?: ""
-            val b = s?.artist ?: ""
+            val nr = listOf(s?.name ?: "", s?.artist ?: "")
             val du = PlayerHolder.duration.value
             progress = if (du > 0) (pos.toFloat() / du).coerceIn(0f, 1f) else 0f
-            if (a != line1 || b != line2) { line1 = a; line2 = b; requestCapsuleWidth() }
+            if (nr != rows) { rows = nr; requestCapsuleWidth() }
         } else {
             val i = LyricUtil.index(ls, pos)
-            val a = ls.getOrNull(i)?.text ?: ls[0].text
-            val b = ls.getOrNull(i + 1)?.text ?: ""
+            val nr = (0 until cfgRows).map { k -> ls.getOrNull(i + k)?.text ?: "" }
             progress = wordProgress(ls, i, pos)
-            if (a != line1 || b != line2) { line1 = a; line2 = b; requestCapsuleWidth() }
+            if (nr != rows) { rows = nr; requestCapsuleWidth() }
         }
         invalidate()
     }
 
-    /** 按歌词实宽调整窗口宽度：胶囊只包住文字，不再横贯全屏 */
+    /** 按歌词实宽调整窗口宽度：所有行取最大宽，长行各自缩字，防止超出圆角 */
     private fun requestCapsuleWidth() {
         val p = lp ?: return
         val wMax = (resources.displayMetrics.widthPixels * 0.92f).toInt()
-        var ts = Store.lyricSize.value * 1.2f * d
-        paint.textSize = ts
-        while (paint.measureText(line1) > wMax - 90f * d && ts > 13f * d) { ts -= 1.5f * d; paint.textSize = ts }
-        val tw = paint.measureText(line1).toInt()
-        var w = (tw + 64f * d).coerceIn(120f * d, wMax.toFloat()).toInt()
-        // 手动宽度模式（>0 生效）：胶囊不再随文字伸缩，由用户自己定长短
+        val baseTs = Store.lyricSize.value * 1.2f * d
+        val availW = wMax - 90f * d
+        var wNeed = 0f
+        rows.forEachIndexed { k, t ->
+            if (t.isEmpty()) return@forEachIndexed
+            val sc = if (k == 0) 1f else cfgSubScale
+            var ts = baseTs * sc
+            paint.textSize = ts
+            while (paint.measureText(t) > availW && ts > 11f * d) { ts -= 1.5f * d; paint.textSize = ts }
+            wNeed = maxOf(wNeed, paint.measureText(t))
+        }
+        var w = (wNeed + 64f * d).coerceIn(120f * d, wMax.toFloat()).toInt()
         if (cfgW > 0) w = (cfgW * d).toInt().coerceIn((120f * d).toInt(), wMax)
-        if (w != lastW) {
-            lastW = w
+        val visRows = rows.count { it.isNotEmpty() }.coerceAtLeast(1)
+        val h = ((baseTs * (1f + cfgSubScale * (visRows - 1))) + 34f * d).toInt().coerceIn((44f * d).toInt(), (200f * d).toInt())
+        if (w != lastW || h != lastH) {
+            lastW = w; lastH = h
             p.width = w
+            try { p.height = h } catch (_: Exception) {}
             wm?.updateViewLayout(this, p)
         }
     }
@@ -131,35 +142,43 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
         c.drawRoundRect(r, h / 2f, h / 2f, glossPaint)
         c.restore()
         c.drawRoundRect(r, h / 2f, h / 2f, borderPaint)
-        if (line1.isEmpty()) {
+        if (rows.isEmpty() || rows[0].isEmpty()) {
             paint.textSize = 14f * d
             paint.color = Color.argb(210, 225, 225, 245)
             c.drawText("蛋蛋音乐 · 悬浮歌词已开启", 28f * d, h * 0.5f + paint.textSize / 3, paint)
             return
         }
         val pad = 26f * d
-        val hasTwo = line2.isNotEmpty()
-        var ts = Store.lyricSize.value * 1.2f * d
-        paint.textSize = ts
+        val baseTs = Store.lyricSize.value * 1.2f * d
         val maxW = w - pad * 2 - (if (showClose) 50f * d else 0f)
-        while (paint.measureText(line1) > maxW && ts > 13f * d) { ts -= 1.5f * d; paint.textSize = ts }
-        val tw = paint.measureText(line1)
-        val x = pad
-        val y1 = if (hasTwo) h * 0.40f else h * 0.5f + ts / 3
-        paint.setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0))
-        paint.color = txtColor
-        c.drawText(line1, x, y1, paint)
-        if (progress > 0f) {
-            paint.shader = LinearGradient(x, 0f, x + tw, 0f, intArrayOf(c1, c2, c3), null, Shader.TileMode.CLAMP)
-            c.save()
-            c.clipRect(x, y1 - ts * 1.1f, x + tw * progress, y1 + ts * 0.5f)
-            c.drawText(line1, x, y1, paint)
-            c.restore()
-            paint.shader = null
+        val vis = rows.indices.filter { rows[it].isNotEmpty() }
+        // 每行独立缩字：行长的自己缩，不再连累别的行，也绝不超出圆角
+        val sizes = vis.map { k ->
+            var ts = baseTs * (if (k == 0) 1f else cfgSubScale)
+            paint.textSize = ts
+            while (paint.measureText(rows[k]) > maxW && ts > 11f * d) { ts -= 1.5f * d; paint.textSize = ts }
+            ts
         }
-        paint.textSize = ts * 0.58f
-        paint.color = Color.argb(130, 255, 255, 255)
-        if (hasTwo) c.drawText(line2, x, y1 + ts * 1.1f, paint)
+        val totalH = sizes.sum()
+        var y = (h - totalH) / 2f + sizes[0] * 0.85f
+        paint.setShadowLayer(6f, 0f, 2f, Color.argb(150, 0, 0, 0))
+        vis.forEachIndexed { idx, k ->
+            val ts = sizes[idx]
+            val t = rows[k]
+            paint.textSize = ts
+            paint.color = if (k == 0) txtColor else Color.argb(150, 255, 255, 255)
+            val tw = paint.measureText(t)
+            c.drawText(t, pad, y, paint)
+            if (k == 0 && progress > 0f) {
+                paint.shader = LinearGradient(pad, 0f, pad + tw, 0f, intArrayOf(c1, c2, c3), null, Shader.TileMode.CLAMP)
+                c.save()
+                c.clipRect(pad, y - ts * 1.1f, pad + tw * progress, y + ts * 0.5f)
+                c.drawText(t, pad, y, paint)
+                c.restore()
+                paint.shader = null
+            }
+            y += ts * 1.18f
+        }
         if (showClose) {
             val t = "✕"
             c.drawText(t, w - pad - closePaint.measureText(t), h * 0.5f + closePaint.textSize / 3, closePaint)
