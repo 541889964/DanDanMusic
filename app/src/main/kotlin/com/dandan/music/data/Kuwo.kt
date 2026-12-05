@@ -130,7 +130,7 @@ object KuwoApi {
     private const val PARAM = "user=0&android_id=0&prod=kwplayerhd_ar_4.3.0.8&corp=kuwo&vipver=4.3.0.8&source=kwplayerhd_ar_4.3.0.8_tianbao_T1A_qirui.apk&notrace=0&type=convert_url2&br=%s&format=%s&sig=0&rid=%s&priority=bitrate&loginUid=0&network=WIFI&loginSid=0&mode=down"
 
     private val objRe = Regex("""\{[^{}]*DC_TARGETID[^{}]*\}""")
-    private val kvRe = Regex("""(\w+):\s*(?:'((?:[^'\\]|\\.)*)'|(\d+))""")
+    private val kvRe = Regex("""(\w+):\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|(\d+))""")
     private val lrcRe = Regex("""\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\](.*)""")
 
     fun search(q: String, page: Int = 0): List<Song> {
