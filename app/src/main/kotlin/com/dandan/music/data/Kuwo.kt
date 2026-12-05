@@ -118,12 +118,19 @@ object KuwoApi {
     }
 
     fun playUrl(rid: String, br: Int = 128): String {
-        for (b in intArrayOf(br, 128, 48)) {
+        // ① 与实测脚本一致：mobi.s 优先（br=48 aac 出 m4a 直链），bitrate=0 表示无流
+        for (b in intArrayOf(br, 48, 128)) {
             val r = mobi(rid, b) ?: continue
             if (r.second == "0" || r.second.isEmpty()) continue
             return r.first
         }
-        anti(rid)?.let { return it }
+        // ② 兜底：anti.s
+        for (f in listOf("mp3", "aac")) {
+            runCatching {
+                val u = get("http://antiserver.kuwo.cn/anti.s?type=convert_url&format=$f&response=url&rid=MUSIC_$rid").trim()
+                if (u.startsWith("http")) return u
+            }
+        }
         throw IllegalStateException("无播放地址（可能是VIP歌曲）")
     }
 
