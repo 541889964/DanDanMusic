@@ -145,8 +145,8 @@ object KuwoApi {
             }
             val rid = (map["MUSICRID"] ?: map["DC_TARGETID"] ?: "").replace("MUSIC_", "")
             if (rid.isEmpty()) return@mapNotNull null
-            Song(rid, clean(map["NAME"] ?: map["SONGNAME"]), clean(map["ARTIST"]), clean(map["ALBUM"]),
-                ((map["DURATION"] ?: "0").toLongOrNull() ?: 0L) * 1000)
+            Song(rid, clean(map["NAME"] ?: map["SONGNAME"] ?: ""), clean(map["ARTIST"] ?: ""), clean(map["ALBUM"] ?: ""),
+                duration = ((map["DURATION"] ?: "0").toLongOrNull() ?: 0L) * 1000)
         }.toList()
     }
 

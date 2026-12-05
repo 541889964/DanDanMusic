@@ -193,3 +193,30 @@ fun PlaylistScreen(name: String, onBack: () -> Unit) {
         }
     }
 }
+
+@Composable
+fun SettingsScreen() {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("设置", color = C.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        item {
+            Surface(color = C.card, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("壁纸设置", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    WallpaperSettings(false)
+                }
+            }
+        }
+        item {
+            Surface(color = C.card, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("关于", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("蛋蛋音乐 v1.0 · 纯代码绘制的极简播放器", color = C.sub, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}

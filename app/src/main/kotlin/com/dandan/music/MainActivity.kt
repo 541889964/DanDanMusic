@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, com.dandan.music.player.MusicService::class.java))
         setContent {
             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-            com.dandan.music.ui.AppWallpaper(cfg.orientation == android.content.Configuration.ORIENTATION_LANDSCAPE) { App() }
+            com.dandan.music.ui.AppWallpaper(cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) { App() }
         }
     }
 }
