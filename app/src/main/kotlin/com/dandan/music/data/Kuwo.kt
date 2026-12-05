@@ -87,36 +87,55 @@ object Des {
 }
 
 object KuwoApi {
-    private const val PARAM = "user=0&android_id=0&prod=kwplayerhd_ar_4.3.0.8&corp=kuwo&vipver=4.3.0.8&source=kwplayerhd_ar_4.3.0.8_tianbao_T1A_qirui.apk&notrace=0&type=convert_url2&br=%s&format=%s&sig=0&rid=%s&priority=bitrate&loginUid=0&network=WIFI&loginSid=0&mode=down"
+    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+    private const val MUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
 
-    fun get(url: String, ua: String = "kuwo/4.3.0.8"): String {
+    fun get(url: String, ua: String = UA): String {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 12000
-        c.readTimeout = 12000
+        c.connectTimeout = 15000
+        c.readTimeout = 15000
         c.setRequestProperty("User-Agent", ua)
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
-    fun playUrl(rid: String, br: Int = 128): String {
-        var last: Exception? = null
-        for (b in intArrayOf(br, 128, 48)) {
-            try {
-                val q = Des.encrypt(PARAM.format(b, "aac", rid))
-                val body = get("http://nmobi.kuwo.cn/mobi.s?f=kuwo&q=" + URLEncoder.encode(q, "UTF-8"))
-                val u = body.lineSequence().firstOrNull { it.startsWith("url=") }?.substring(4)
-                if (!u.isNullOrEmpty()) return u
-            } catch (e: Exception) { last = e }
-        }
-        throw IllegalStateException("获取播放地址失败" + (last?.message?.let { ": $it" } ?: ""))
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun mobi(rid: String, br: Int, fmt: String = "aac"): Pair<String, String>? {
+        return runCatching {
+            val q = Des.encrypt(PARAM.format(br, fmt, rid))
+            val body = get("http://nmobi.kuwo.cn/mobi.s?f=kuwo&q=" + enc(q), "kuwo/4.3.0.8")
+            val u = body.lineSequence().firstOrNull { it.startsWith("url=") }?.substring(4)?.trim()
+            val bt = body.lineSequence().firstOrNull { it.startsWith("bitrate=") }?.substring(8)?.trim()
+            if (u.isNullOrEmpty()) null else u to (bt ?: "")
+        }.getOrNull()
     }
+
+    private fun anti(rid: String): String? {
+        return runCatching {
+            val body = get("http://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&response=url&rid=MUSIC_$rid")
+            body.trim().takeIf { it.startsWith("http") }
+        }.getOrNull()
+    }
+
+    fun playUrl(rid: String, br: Int = 128): String {
+        for (b in intArrayOf(br, 128, 48)) {
+            val r = mobi(rid, b) ?: continue
+            if (r.second == "0" || r.second.isEmpty()) continue
+            return r.first
+        }
+        anti(rid)?.let { return it }
+        throw IllegalStateException("无播放地址（可能是VIP歌曲）")
+    }
+
+    private const val PARAM = "user=0&android_id=0&prod=kwplayerhd_ar_4.3.0.8&corp=kuwo&vipver=4.3.0.8&source=kwplayerhd_ar_4.3.0.8_tianbao_T1A_qirui.apk&notrace=0&type=convert_url2&br=%s&format=%s&sig=0&rid=%s&priority=bitrate&loginUid=0&network=WIFI&loginSid=0&mode=down"
 
     private val objRe = Regex("""\{[^{}]*DC_TARGETID[^{}]*\}""")
     private val kvRe = Regex("""(\w+):\s*(?:'((?:[^'\\]|\\.)*)'|(\d+))""")
     private val lrcRe = Regex("""\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\](.*)""")
 
     fun search(q: String, page: Int = 0): List<Song> {
-        val url = "http://search.kuwo.cn/r.s?all=" + URLEncoder.encode(q, "UTF-8") +
-            "&ft=music&itemset=web_2013&client=kt&pn=" + (page * 30) + "&rn=30&rformat=json&encoding=utf8&vipver=1"
+        val url = "https://search.kuwo.cn/r.s?all=" + enc(q) +
+            "&ft=music&client=kt&mobi=1&vipver=1&pn=" + (page * 30) + "&rn=30&rformat=json&encoding=utf8"
         val txt = get(url)
         return objRe.findAll(txt).mapNotNull { m ->
             val map = HashMap<String, String>()
@@ -124,70 +143,61 @@ object KuwoApi {
                 val v = it.groupValues[2]
                 map[it.groupValues[1]] = if (v.isNotEmpty()) v else it.groupValues[3]
             }
-            val id = map["DC_TARGETID"] ?: return@mapNotNull null
-            val pic = map["web_albumpic_short"]?.let { if (it.startsWith("/")) "https://img1.kkw.kugou.com$it" else it } ?: ""
-            Song(id, map["SONGNAME"] ?: "", map["ARTIST"] ?: "", map["ALBUM"] ?: "", pic, ((map["DURATION"] ?: "0").toLongOrNull() ?: 0L) * 1000)
+            val rid = (map["MUSICRID"] ?: map["DC_TARGETID"] ?: "").replace("MUSIC_", "")
+            if (rid.isEmpty()) return@mapNotNull null
+            Song(rid, clean(map["NAME"] ?: map["SONGNAME"]), clean(map["ARTIST"]), clean(map["ALBUM"]),
+                ((map["DURATION"] ?: "0").toLongOrNull() ?: 0L) * 1000)
         }.toList()
     }
 
+    private fun clean(s: String): String =
+        Regex("""\\u([0-9a-fA-F]{4})""").replace(s) { String(Character.toChars(it.groupValues[1].toInt(16))) }
+            .replace(Regex("""\s+"""), " ").trim()
+
     fun parseLrc(text: String): List<LyricLine> {
         val out = ArrayList<LyricLine>()
-        for (line in text.lineSequence()) {
-            val m = lrcRe.find(line) ?: continue
-            val frac = m.groupValues[3]
-            val ms = (m.groupValues[1].toLong() * 60000) + (m.groupValues[2].toLong() * 1000) + (if (frac.isEmpty()) 0L else frac.toLong() * 10)
-            val t = m.groupValues[4].trim()
-            if (t.isNotEmpty()) out.add(LyricLine(ms, t))
+        runCatching {
+            val root = JSONObject(text)
+            root.optJSONObject("data")?.optJSONArray("lrclist")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val s = o.optString("lineLyric")
+                    val t = (o.optDouble("time", 0.0) * 1000).toLong()
+                    if (s.isNotEmpty()) out.add(LyricLine(t, s))
+                }
+            }
         }
         out.sortBy { it.time }
         return out
     }
 
     fun songInfo(rid: String): SongInfo {
-        val ua = "Mozilla/5.0 (Linux; Android 8.1) Chrome/120"
-        runCatching {
-            val root = JSONObject(get("https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=" + rid, ua))
-            val data = root.optJSONObject("data")
-            if (data != null) {
-                val si = data.optJSONObject("songinfo")
-                val lrc = ArrayList<LyricLine>()
-                data.optJSONArray("lrclist")?.let { arr ->
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        val t = (o.optDouble("time", 0.0) * 1000).toLong()
-                        val s = o.optString("lineLyric")
-                        if (s.isNotEmpty()) lrc.add(LyricLine(t, s))
-                    }
-                }
-                lrc.sortBy { it.time }
-                return SongInfo(si?.optString("pic") ?: "", si?.optString("songName") ?: "", si?.optString("artist") ?: "", lrc)
-            }
-        }
-        runCatching {
-            val root = JSONObject(get("https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=" + rid, ua))
-            val lrc = root.optJSONObject("data")?.optString("lyric") ?: ""
-            if (lrc.isNotBlank()) return SongInfo("", "", "", parseLrc(lrc))
-        }
-        return SongInfo("", "", "", emptyList())
+        return runCatching {
+            val body = get("http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$rid&httpsStatus=1")
+            val root = JSONObject(body)
+            val data = root.optJSONObject("data") ?: return SongInfo("", "", "", emptyList())
+            val si = data.optJSONObject("songinfo")
+            SongInfo(si?.optString("pic") ?: "", si?.optString("songName") ?: "", si?.optString("artist") ?: "", parseLrc(body))
+        }.getOrDefault(SongInfo("", "", "", emptyList()))
     }
-}
 
-object VideoParser {
-    private val direct = Regex("""\.(mp4|m3u8|flv|mkv|webm)(\?|#|$)""", RegexOption.IGNORE_CASE)
-    private val media = Regex("""https?://[^"'\\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?""", RegexOption.IGNORE_CASE)
+    private val urlRe = Regex("""https?://[\w\-._~:/?#\[\]@!$&'()*+,;=%]+""")
 
-    fun resolve(input: String, api: String): String {
-        val u = input.trim()
-        require(u.startsWith("http")) { "请输入 http 开头的链接" }
-        if (direct.containsMatchIn(u)) return u
-        val ua = "Mozilla/5.0 (Linux; Android 8.1) Chrome/120"
-        if (api.isNotBlank()) {
-            runCatching {
-                val body = KuwoApi.get(api.replace("{url}", URLEncoder.encode(u, "UTF-8")), ua)
-                Regex("""https?://[^"'\\\s<>]+?\.(?:m3u8|mp4)[^"'\\\s<>]*""").find(body)?.value?.let { return it }
-            }
-        }
-        val page = runCatching { KuwoApi.get(u, ua) }.getOrDefault("")
-        return media.find(page)?.value ?: throw IllegalStateException("未找到媒体地址，可在设置中填写解析接口")
+    fun parseShare(text: String): ParsedShare {
+        val m = urlRe.find(text) ?: throw IllegalStateException("没有在输入里找到链接，请粘贴抖音的完整分享文案")
+        val link = m.value.dropLastWhile { it in "),.;，。" }
+        val root = JSONObject(get("https://api.sco1.cn/Interface/ParseAll/?url=" + enc(link), MUA))
+        if (!root.optBoolean("success")) throw IllegalStateException(root.optString("message", "上游解析失败"))
+        val d = root.optJSONObject("data") ?: throw IllegalStateException("解析结果为空")
+        val plat = d.optString("platform")
+        val imgs = ArrayList<String>()
+        d.optJSONArray("images")?.let { a -> for (i in 0 until a.length()) imgs.add(a.getString(i)) }
+        return ParsedShare(
+            type = d.optString("type") + (if (plat.isNotEmpty()) " · $plat" else ""),
+            title = d.optString("title"),
+            cover = d.optString("cover"),
+            video = d.optString("video"),
+            images = imgs
+        )
     }
 }

@@ -18,3 +18,11 @@ fun fmtTime(ms: Long): String {
     val s = ms / 1000
     return "%02d:%02d".format(s / 60, s % 60)
 }
+
+data class ParsedShare(
+    val type: String = "",
+    val title: String = "",
+    val cover: String = "",
+    val video: String = "",
+    val images: List<String> = emptyList()
+)

@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, com.dandan.music.player.MusicService::class.java))
         setContent {
             val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-            com.dandan.music.ui.AppWallpaper(cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) { App() }
+            com.dandan.music.ui.AppWallpaper(cfg.orientation == android.content.Configuration.ORIENTATION_LANDSCAPE) { App() }
         }
     }
 }
@@ -54,14 +54,39 @@ fun App() {
     var playlistOpen by remember { mutableStateOf<String?>(null) }
     var videoUrl by remember { mutableStateOf<String?>(null) }
     var showLyric by remember { mutableStateOf(FloatLyricService.running) }
+    var clipToast by remember { mutableStateOf<String?>(null) }
+    var pendingParse by remember { mutableStateOf<String?>(null) }
+    var lastClip by remember { mutableStateOf("") }
+    var clipText by remember { mutableStateOf<String?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val cur by PlayerHolder.index.collectAsState()
     val queue by PlayerHolder.queue.collectAsState()
     val playing by PlayerHolder.playing.collectAsState()
     val pos by PlayerHolder.position.collectAsState()
     val song = queue.getOrNull(cur)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1500)
+            val clip = runCatching {
+                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()
+            }.getOrNull() ?: continue
+            if (clip != null && clip.length in 4..300 && clip != pendingParse && clip != lastClip) {
+                val urlRe = Regex("https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+")
+                if (urlRe.containsMatchIn(clip)) { lastClip = clip; pendingParse = clip }
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(C.bg)) {
+        pendingParse?.let { clip ->
+            AlertDialog(onDismissRequest = { pendingParse = null },
+                containerColor = C.card,
+                title = { Text("检测到分享链接", color = C.text, fontWeight = FontWeight.Bold) },
+                text = { Text("是否解析剪贴板中的链接？", color = C.sub, fontSize = 14.sp) },
+                confirmButton = { TextButton(onClick = { clipText = clip; pendingParse = null; tab = 2 }) { Text("解析", color = C.cyan) } },
+                dismissButton = { TextButton(onClick = { pendingParse = null }) { Text("取消", color = C.sub) } })
+        }
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
                 AnimatedContent(targetState = playlistOpen ?: tab, transitionSpec = {
@@ -72,7 +97,7 @@ fun App() {
                         is String -> PlaylistScreen(t) { playlistOpen = null }
                         0 -> SearchScreen()
                         1 -> LibraryScreen { playlistOpen = it }
-                        2 -> VideoScreen { videoUrl = it }
+                        2 -> VideoScreen(clipText) { clipText = null; videoUrl = it }
                         else -> SettingsScreen()
                     }
                 }
