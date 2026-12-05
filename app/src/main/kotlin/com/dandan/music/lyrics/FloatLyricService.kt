@@ -95,15 +95,15 @@ class LyricView(ctx: android.content.Context) : View(ctx) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val p = lp ?: return false
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { offX = p.x - rawX; offY = p.y + rawY; downX = rawX; downY = rawY; moved = false }
+            MotionEvent.ACTION_DOWN -> { offX = p.x - e.rawX; offY = p.y + e.rawY; downX = e.rawX; downY = e.rawY; moved = false }
             MotionEvent.ACTION_MOVE -> {
-                if (abs(rawX - downX) + abs(rawY - downY) > 14f) moved = true
-                p.x = (offX + rawX).toInt()
-                p.y = (offY - rawY).toInt().coerceAtLeast(0)
+                if (abs(e.rawX - downX) + abs(e.rawY - downY) > 14f) moved = true
+                p.x = (offX + e.rawX).toInt()
+                p.y = (offY - e.rawY).toInt().coerceAtLeast(0)
                 wm?.updateViewLayout(this, p)
             }
             MotionEvent.ACTION_UP -> if (!moved) {
-                if (showClose && rawX > width - 70f * d) onClose?.invoke()
+                if (showClose && e.rawX > width - 70f * d) onClose?.invoke()
                 else { showClose = !showClose; invalidate() }
             }
         }

@@ -44,7 +44,7 @@ object Des {
         val out = ArrayList<Long>(16)
         for (i in 0 until 16) {
             val s = SH[i]
-            val w = WRAP[s]
+            val w = WRAP[s].toLong()
             m = ((((m and w.inv()) and -1L) ushr s) or ((w and m) shl (28 - s))) and -1L
             out.add(perm(PC2, m))
         }
