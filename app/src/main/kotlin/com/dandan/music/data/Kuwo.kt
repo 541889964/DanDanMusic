@@ -117,15 +117,17 @@ object KuwoApi {
         }.getOrNull()
     }
 
-    fun playUrl(rid: String, br: Int = 128): String {
+    fun playUrl(rid: String, br: Int = 48): String {
         // ① 与实测脚本一致：mobi.s 优先（br=48 aac 出 m4a 直链），bitrate=0 表示无流
         for (b in intArrayOf(br, 48, 128)) {
             val r = mobi(rid, b) ?: continue
-            if (r.second == "0" || r.second.isEmpty()) continue
+            val bt = r.second.toIntOrNull() ?: 0
+            if (bt <= 6) continue  // bitrate=6 是防盗链提示音"该资源无法播放"，绝不能播
             return r.first
         }
-        // ② 兜底：anti.s
-        for (f in listOf("mp3", "aac")) {
+        // ② 兜底: anti.s
+        anti(rid)?.let { return it }
+        for (f in listOf("aac", "mp3")) {
             runCatching {
                 val u = get("http://antiserver.kuwo.cn/anti.s?type=convert_url&format=$f&response=url&rid=MUSIC_$rid").trim()
                 if (u.startsWith("http")) return u
@@ -141,7 +143,7 @@ object KuwoApi {
     private val lrcRe = Regex("""\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\](.*)""")
 
     fun search(q: String, page: Int = 0): List<Song> {
-        val url = "https://search.kuwo.cn/r.s?all=" + enc(q) +
+        val url = "http://search.kuwo.cn/r.s?all=" + enc(q) +
             "&ft=music&client=kt&mobi=1&vipver=1&pn=" + (page * 30) + "&rn=30&rformat=json&encoding=utf8"
         val txt = get(url)
         return runCatching {
@@ -149,9 +151,11 @@ object KuwoApi {
             val out = ArrayList<Song>(arr.length())
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                val rid = (o.optString("MUSICRID", "") + o.optString("DC_TARGETID", "")).replace("MUSIC_", "")
+                var rid = o.optString("MUSICRID", "").replace("MUSIC_", "")
+                if (rid.isEmpty() || !rid.all { it.isDigit() }) rid = o.optString("DC_TARGETID", "")
+                if (rid.isEmpty() || !rid.all { it.isDigit() }) continue
                 if (rid.isEmpty()) continue
-                out.add(Song(rid, o.optString("NAME", ""), o.optString("ARTIST", ""), o.optString("ALBUM", ""),
+                out.add(Song(rid, o.optString("SONGNAME", ""), o.optString("ARTIST", ""), o.optString("ALBUM", ""),
                     duration = o.optString("DURATION", "0").toLongOrNull()?.times(1000) ?: 0L))
             }
             out
