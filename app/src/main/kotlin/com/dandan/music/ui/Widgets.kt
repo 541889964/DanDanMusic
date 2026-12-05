@@ -109,7 +109,7 @@ fun ProgressBar(pos: Long, dur: Long, onSeek: (Long) -> Unit, modifier: Modifier
                 onDragStart = { dragging = true; dragPos = (it.x / size.width * dur).toLong().coerceIn(0, dur) },
                 onDragEnd = { dragging = false; onSeek(dragPos) },
                 onDragCancel = { dragging = false },
-                onDrag = { ch, _ -> dragPos = (dragPos + (ch.x / size.width * dur).toLong()).coerceIn(0, dur) }
+                onDrag = { _, amt -> dragPos = (dragPos + (amt.x / size.width * dur).toLong()).coerceIn(0, dur) }
             )
         }.pointerInput(dur) {
             detectTapGestures { dragging = false; onSeek((it.x / size.width * dur).toLong().coerceIn(0, dur)) }
